@@ -1,0 +1,113 @@
+name: Refresh Hirsel formula
+
+on:
+  schedule:
+    - cron: '37 * * * *'
+  workflow_dispatch:
+  push:
+    branches: ['ci/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: refresh-${{ github.ref }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.formula.outputs.matrix }}
+      tag: ${{ steps.formula.outputs.tag }}
+      content: ${{ steps.formula.outputs.content }}
+      current: ${{ steps.formula.outputs.current }}
+      changed: ${{ steps.formula.outputs.changed }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Compare release checksums and generate candidate
+        id: formula
+        run: |
+          candidate="$RUNNER_TEMP/hirsel.rb"
+          python3 tools/refresh.py --output "$candidate" > "$RUNNER_TEMP/release.json"
+          jq -r '"tag=\(.tag)", "matrix=\(.matrix | tojson)"' "$RUNNER_TEMP/release.json" >> "$GITHUB_OUTPUT"
+          {
+            echo "current=$(git rev-parse HEAD:Formula/hirsel.rb)"
+            echo "content=$(base64 -w0 "$candidate")"
+            if cmp -s "$candidate" Formula/hirsel.rb; then
+              echo "changed=false"
+            else
+              echo "changed=true"
+            fi
+          } >> "$GITHUB_OUTPUT"
+
+  install:
+    needs: plan
+    if: needs.plan.outputs.changed == 'true' || github.event_name != 'schedule'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: Homebrew/actions/setup-homebrew@b5774e604ae5b43db5b6eb59a831cb604f1ce660
+      - name: Install, check toolchain lookup and run formula test
+        env:
+          CANDIDATE: ${{ needs.plan.outputs.content }}
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+          TARGET: ${{ matrix.target }}
+          ARCHIVE_SHA256: ${{ matrix.sha256 }}
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_ANALYTICS: '1'
+        run: |
+          set -eu
+          formula=hirsel-lang/tap/hirsel
+          if ! brew --repository hirsel-lang/tap | xargs -I{} test -d '{}'; then
+            brew tap hirsel-lang/tap "$PWD"
+          fi
+          tap="$(brew --repository hirsel-lang/tap)"
+          printf '%s' "$CANDIDATE" | base64 -d > "$tap/Formula/hirsel.rb"
+          brew install "$formula"
+          tool="$(brew --prefix)/bin/hirsel"
+          root="$(brew --prefix "$formula")/libexec"
+          printf '%s %s %s\n' "$RELEASE_TAG" "$TARGET" "$ARCHIVE_SHA256"
+          test -L "$tool"
+          test -d "$root/core-packages"
+          "$tool" env --json | jq -e --arg version "${RELEASE_TAG#v}" --arg target "$TARGET" '
+            select(.version == $version and .target == $target and .installed_root and .runtime)
+          '
+          python3 - "$tool" "$root" <<'PY'
+          from pathlib import Path
+          import sys
+          tool, root = map(Path, sys.argv[1:])
+          assert tool.resolve() == (root / "hirsel").resolve()
+          PY
+          if [[ "$TARGET" == *-apple-darwin ]]; then
+            codesign --verify --strict "$root/hirsel"
+            codesign --display --verbose "$root/hirsel" 2>&1 | grep -Fx 'Signature=adhoc'
+          fi
+          brew test "$formula"
+
+  publish:
+    needs: [plan, install]
+    if: >-
+      github.ref == 'refs/heads/main' && github.event_name != 'push'
+      && needs.plan.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Update the tested formula on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ needs.plan.outputs.content }}
+          CURRENT: ${{ needs.plan.outputs.current }}
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/Formula/hirsel.rb" \
+            -f "message=Update Hirsel to $RELEASE_TAG" -f branch=main \
+            -f "sha=$CURRENT" -f "content=$CANDIDATE" --jq .commit.html_url
