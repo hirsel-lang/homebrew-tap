@@ -80,7 +80,7 @@ jobs:
           test -L "$tool"
           test -d "$root/core-packages"
           "$tool" env --json | jq -e --arg version "${RELEASE_TAG#v}" --arg target "$TARGET" '
-            select(.version == $version and .target == $target and .installed_root and .runtime)
+            .result | select(.version == $version and .target == $target and .installed_root and .runtime)
           '
           python3 - "$tool" "$root" <<'PY'
           from pathlib import Path
