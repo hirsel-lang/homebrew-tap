@@ -4,10 +4,12 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
 
 
 REPO = "hirsel-lang/hirsel"
@@ -22,7 +24,13 @@ DARWIN = "aarch64-apple-darwin"
 
 
 def read(url):
-    with urlopen(url, timeout=30) as response:
+    request = Request(url)
+    origin = urlsplit(url)
+    if origin.scheme == "https" and origin.netloc == "api.github.com":
+        token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+        if token:
+            request.add_unredirected_header("Authorization", f"Bearer {token}")
+    with urlopen(request, timeout=30) as response:
         return response.read()
 
 

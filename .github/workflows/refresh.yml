@@ -16,6 +16,8 @@ concurrency:
 jobs:
   plan:
     runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
     outputs:
       matrix: ${{ steps.formula.outputs.matrix }}
       tag: ${{ steps.formula.outputs.tag }}
