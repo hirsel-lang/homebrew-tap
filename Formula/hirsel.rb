@@ -2,7 +2,7 @@
 class Hirsel < Formula
   desc "Hirsel compiler and toolchain"
   homepage "https://hirsel.ai"
-  version "0.5.0-pre"
+  version "0.5.1-pre"
   license "MIT"
 
   depends_on :linux
@@ -10,14 +10,14 @@ class Hirsel < Formula
   on_linux do
     on_intel do
       depends_on arch: :x86_64
-      url "https://github.com/hirsel-lang/hirsel/releases/download/v0.5.0-pre/hirsel-v0.5.0-pre-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "eda627f13d9bb66ce0e5259860417d7ba98df698ef327561aa5d0654db89bfeb"
+      url "https://github.com/hirsel-lang/hirsel/releases/download/v0.5.1-pre/hirsel-v0.5.1-pre-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "daf78a2eb74c90d255b58dfbf0cb1f1761d00c62d6f5cd25438d67de869bc164"
     end
 
     on_arm do
       depends_on arch: :arm64
-      url "https://github.com/hirsel-lang/hirsel/releases/download/v0.5.0-pre/hirsel-v0.5.0-pre-aarch64-unknown-linux-gnu.tar.gz"
-      sha256 "2ae95094b68cf6b49f292eca8a76e9d9413859792caec291935ce9b03362b679"
+      url "https://github.com/hirsel-lang/hirsel/releases/download/v0.5.1-pre/hirsel-v0.5.1-pre-aarch64-unknown-linux-gnu.tar.gz"
+      sha256 "006767d5548cb631b919a84d00bad580fd87d1cfd5d33810905e3b0defe65635"
     end
   end
 
