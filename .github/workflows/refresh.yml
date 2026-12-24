@@ -82,12 +82,7 @@ jobs:
           "$tool" env --json | jq -e --arg version "${RELEASE_TAG#v}" --arg target "$TARGET" '
             .result | select(.version == $version and .target == $target and .installed_root and .runtime)
           '
-          python3 - "$tool" "$root" <<'PY'
-          from pathlib import Path
-          import sys
-          tool, root = map(Path, sys.argv[1:])
-          assert tool.resolve() == (root / "hirsel").resolve()
-          PY
+          test "$(realpath "$tool")" = "$(realpath "$root/hirsel")"
           if [[ "$TARGET" == *-apple-darwin ]]; then
             codesign --verify --strict "$root/hirsel"
             codesign --display --verbose "$root/hirsel" 2>&1 | grep -Fx 'Signature=adhoc'
